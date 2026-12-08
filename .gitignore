@@ -7,6 +7,7 @@ config/
 # Environment
 .env
 .env.local
+.env.deploy
 
 # Docker
 .docker/
