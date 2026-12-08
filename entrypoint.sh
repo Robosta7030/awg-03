@@ -68,7 +68,6 @@ build_server_config() {
 [Interface]
 PrivateKey = ${SERVER_PRIV}
 ListenPort = ${PORT}
-Address = ${SERVER_IP}/24
 
 EOF
 
