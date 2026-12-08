@@ -9,6 +9,7 @@
 #   -u, --user USER          SSH user (default: root)
 #   -p, --path PATH          Remote deploy path (default: /opt/wireguard-go-vpn)
 #   -k, --key PATH           SSH private key path (default: ~/.ssh/id_ed25519)
+#   -P, --port PORT          SSH port (default: 22)
 #   -b, --branch BRANCH      Git branch to deploy (default: main)
 #   --no-build               Skip docker image build (use prebuilt)
 #   --dockerfile FILE        Dockerfile to use (default: Dockerfile.wireguard-go-prebuilt)
@@ -29,6 +30,7 @@ DEPLOY_HOST="${DEPLOY_HOST:-}"
 DEPLOY_USER="${DEPLOY_USER:-root}"
 DEPLOY_PATH="${DEPLOY_PATH:-/opt/wireguard-go-vpn}"
 DEPLOY_KEY="${DEPLOY_KEY:-$HOME/.ssh/id_ed25519}"
+DEPLOY_PORT="${DEPLOY_PORT:-22}"
 DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
 DOCKERFILE="${DOCKERFILE:-Dockerfile.wireguard-go-prebuilt}"
 BUILD_IMAGES=true
@@ -59,6 +61,7 @@ while [[ $# -gt 0 ]]; do
         -u|--user) DEPLOY_USER="$2"; shift 2 ;;
         -p|--path) DEPLOY_PATH="$2"; shift 2 ;;
         -k|--key) DEPLOY_KEY="$2"; shift 2 ;;
+        -P|--port) DEPLOY_PORT="$2"; shift 2 ;;
         -b|--branch) DEPLOY_BRANCH="$2"; shift 2 ;;
         --dockerfile) DOCKERFILE="$2"; shift 2 ;;
         --no-build) BUILD_IMAGES=false; shift ;;
@@ -86,7 +89,7 @@ if [[ ! -f "$DEPLOY_KEY" ]]; then
 fi
 
 # SSH options
-SSH_OPTS=(-i "$DEPLOY_KEY" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10)
+SSH_OPTS=(-i "$DEPLOY_KEY" -p "$DEPLOY_PORT" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10)
 RSYNC_OPTS=(-az --delete --exclude '.git' --exclude 'config/' --exclude '.env' --exclude '.env.*' --exclude '*.log')
 
 # Remote commands runner
@@ -108,13 +111,45 @@ run_remote_sudo() {
     fi
 }
 
-rsync_to_remote() {
-    local src="$1"
-    local dst="$2"
+# Test SSH connectivity
+test_ssh() {
+    log "Testing SSH connection to ${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PORT}..."
     if [[ "$DRY_RUN" == true ]]; then
-        log "DRY RUN: rsync ${RSYNC_OPTS[*]} -e \"ssh ${SSH_OPTS[*]}\" $src ${DEPLOY_USER}@${DEPLOY_HOST}:$dst"
+        log "DRY RUN: ssh -o ConnectTimeout=10 -o BatchMode=yes ${SSH_OPTS[*]} ${DEPLOY_USER}@${DEPLOY_HOST} 'echo ok'"
+        return 0
+    fi
+    if ssh -o ConnectTimeout=10 -o BatchMode=yes "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" 'echo ok' >/dev/null 2>&1; then
+        success "SSH connection OK"
+        return 0
     else
-        rsync "${RSYNC_OPTS[@]}" -e "ssh ${SSH_OPTS[*]}" "$src" "${DEPLOY_USER}@${DEPLOY_HOST}:$dst"
+        error "SSH connection failed. Check:"
+        error "  - Host/IP: ${DEPLOY_HOST}"
+        error "  - Port: ${DEPLOY_PORT} (use -P/--port if not 22)"
+        error "  - User: ${DEPLOY_USER}"
+        error "  - Key: ${DEPLOY_KEY} (must be in remote ~/.ssh/authorized_keys)"
+        error "  - Firewall: port ${DEPLOY_PORT} open?"
+        return 1
+    fi
+}
+
+# Sync with rsync, fallback to scp
+sync_repo() {
+    log "Syncing repository..."
+    if [[ "$DRY_RUN" == true ]]; then
+        log "DRY RUN: rsync ${RSYNC_OPTS[*]} -e \"ssh ${SSH_OPTS[*]}\" ./ ${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH}/"
+        return 0
+    fi
+
+    if rsync "${RSYNC_OPTS[@]}" -e "ssh ${SSH_OPTS[*]}" "./" "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH}/"; then
+        success "Synced via rsync"
+    else
+        warn "rsync failed, falling back to scp..."
+        # Create remote dir first
+        run_remote "mkdir -p ${DEPLOY_PATH}"
+        # Use scp with tar to preserve structure
+        tar cz --exclude='.git' --exclude='config/' --exclude='.env*' --exclude='*.log' -C "$(dirname "$PWD")" "$(basename "$PWD")" \
+            | ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" "tar xz -C ${DEPLOY_PATH} --strip-components=1"
+        success "Synced via scp+tar"
     fi
 }
 
@@ -123,13 +158,15 @@ main() {
     log "Deploying wireguard-go-vpn to ${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH}"
     log "Branch: ${DEPLOY_BRANCH} | Dockerfile: ${DOCKERFILE} | Build: ${BUILD_IMAGES}"
 
+    # 0. Test SSH connectivity
+    test_ssh || exit 1
+
     # 1. Ensure remote directory exists
     log "Creating remote directory..."
     run_remote "mkdir -p ${DEPLOY_PATH}"
 
-    # 2. Sync repo via rsync (faster than git clone for updates)
-    log "Syncing repository..."
-    rsync_to_remote "./" "${DEPLOY_PATH}/"
+    # 2. Sync repo (rsync with scp fallback)
+    sync_repo
 
     # 3. Install dependencies on remote
     log "Installing dependencies on remote..."
