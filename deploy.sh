@@ -90,7 +90,7 @@ fi
 
 # SSH options
 SSH_OPTS=(-i "$DEPLOY_KEY" -p "$DEPLOY_PORT" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10)
-RSYNC_OPTS=(-az --delete --exclude '.git' --exclude 'config/' --exclude '.env' --exclude '.env.*' --exclude '*.log')
+SYNC_EXCLUDES=(--exclude='.git' --exclude='config/' --exclude='.env*' --exclude='*.log')
 
 # Remote commands runner
 run_remote() {
@@ -132,25 +132,22 @@ test_ssh() {
     fi
 }
 
-# Sync with rsync, fallback to scp
+# Sync repository via tar+ssh (no rsync dependency)
 sync_repo() {
-    log "Syncing repository..."
+    log "Syncing repository via tar+ssh..."
     if [[ "$DRY_RUN" == true ]]; then
-        log "DRY RUN: rsync ${RSYNC_OPTS[*]} -e \"ssh ${SSH_OPTS[*]}\" ./ ${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH}/"
+        log "DRY RUN: tar cz ${SYNC_EXCLUDES[*]} -C \"$(dirname \"$PWD\")\" \"$(basename \"$PWD\")\" | ssh ${SSH_OPTS[*]} ${DEPLOY_USER}@${DEPLOY_HOST} \"tar xz -C ${DEPLOY_PATH} --strip-components=1\""
         return 0
     fi
 
-    if rsync "${RSYNC_OPTS[@]}" -e "ssh ${SSH_OPTS[*]}" "./" "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH}/"; then
-        success "Synced via rsync"
-    else
-        warn "rsync failed, falling back to scp..."
-        # Create remote dir first
-        run_remote "mkdir -p ${DEPLOY_PATH}"
-        # Use scp with tar to preserve structure
-        tar cz --exclude='.git' --exclude='config/' --exclude='.env*' --exclude='*.log' -C "$(dirname "$PWD")" "$(basename "$PWD")" \
-            | ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" "tar xz -C ${DEPLOY_PATH} --strip-components=1"
-        success "Synced via scp+tar"
-    fi
+    # Create remote dir first
+    run_remote "mkdir -p ${DEPLOY_PATH}"
+
+    # Stream tar over SSH
+    tar cz "${SYNC_EXCLUDES[@]}" -C "$(dirname "$PWD")" "$(basename "$PWD")" \
+        | ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" "tar xz -C ${DEPLOY_PATH} --strip-components=1"
+
+    success "Synced via tar+ssh"
 }
 
 # ── Main deployment ─────────────────────────────────────────────────
