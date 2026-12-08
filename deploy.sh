@@ -231,15 +231,12 @@ EOF
 
     # 6. Build and start
     if [[ "$BUILD_IMAGES" == true ]]; then
-        log "Building Docker images..."
-        run_remote "cd ${DEPLOY_PATH} && docker compose build --pull"
+        log "Building Docker images (no cache)..."
+        run_remote "cd ${DEPLOY_PATH} && docker compose build --no-cache && docker compose up -d"
     else
         log "Skipping build (using prebuilt images)..."
-        run_remote "cd ${DEPLOY_PATH} && docker compose pull"
+        run_remote "cd ${DEPLOY_PATH} && docker compose pull && docker compose up -d"
     fi
-
-    log "Starting services..."
-    run_remote "cd ${DEPLOY_PATH} && docker compose up -d"
 
     # 7. Health check
     log "Waiting for health check..."
