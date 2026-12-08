@@ -1,0 +1,23 @@
+# WireGuard configs and keys (generated at runtime)
+config/
+*.key
+*.conf
+!.conf.example
+
+# Environment
+.env
+.env.local
+
+# Docker
+.docker/
+docker-compose.override.yml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*swo

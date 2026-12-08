@@ -1,0 +1,26 @@
+# Runtime: minimal alpine with pre-built wireguard-go + wg tools
+FROM alpine:edge
+
+RUN apk add --no-cache \
+    wireguard-go \
+    wireguard-tools \
+    iptables \
+    iproute2 \
+    bash \
+    curl \
+    openssl
+
+# Config directory
+RUN mkdir -p /etc/wireguard /config/keys /config/peers
+
+# Entrypoint script
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+EXPOSE 51820/udp
+
+# Run as root for NET_ADMIN (required for TUN device)
+USER root
+
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["server"]
