@@ -97,7 +97,10 @@ start_wireguard() {
     log "Starting wireguard-go on ${INTERFACE}:${PORT}..."
     log "Mode: $( [[ "${ALLOWED_IPS}" = "0.0.0.0/0" ]] && echo "FULL TUNNEL" || echo "SPLIT TUNNEL" )"
 
-    wireguard-go "${INTERFACE}" &
+    # wireguard-go listens on all interfaces and accepts only the TUN name.
+    # WG_PROCESS_FOREGROUND=1 suppresses kernel WireGuard detection warning
+    # and prevents wireguard-go from exiting when kernel module is present.
+    WG_PROCESS_FOREGROUND=1 wireguard-go "${INTERFACE}" &
     WG_GO_PID=$!
 
     for i in {1..10}; do
@@ -138,6 +141,9 @@ cmd_add_client() {
     [[ -z "$name" ]] && { echo "Usage: $0 add-client <name> [keepalive]"; exit 1; }
     [[ "$name" =~ ^[a-zA-Z0-9_-]+$ ]] || { echo "Invalid name"; exit 1; }
     [[ -f "${KEYS_DIR}/${name}_private.key" ]] && { echo "Client exists"; exit 1; }
+
+    # Load server public key
+    SERVER_PUB=$(cat "${KEYS_DIR}/server_public.key")
 
     # Generate keys
     wg genkey | tee "${KEYS_DIR}/${name}_private.key" | wg pubkey > "${KEYS_DIR}/${name}_public.key"

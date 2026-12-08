@@ -269,4 +269,4 @@ MIT — Use freely for personal or commercial projects.
 
 - [wireguard-go](https://git.zx2c4.com/wireguard-go/) — Userspace WireGuard implementation
 - [WireGuard](https://www.wireguard.com/) — The VPN protocol
-- Alpine Linux — Base image
+- Debian — Base image

@@ -1,14 +1,33 @@
-# Runtime: minimal alpine with pre-built wireguard-go + wg tools
-FROM alpine:edge
+# Runtime: minimal debian with wireguard-go built from source
+FROM debian:trixie
 
-RUN apk add --no-cache \
-    wireguard-go \
+# Install build dependencies + runtime dependencies
+RUN apt-get update -qq \
+    && apt-get install -y -qq --no-install-recommends \
+    ca-certificates \
     wireguard-tools \
     iptables \
     iproute2 \
     bash \
     curl \
-    openssl
+    openssl \
+    golang-go \
+    git \
+    make \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# Build wireguard-go from source (bypasses kernel module check in Debian package)
+RUN git clone https://git.zx2c4.com/wireguard-go /tmp/wireguard-go \
+    && cd /tmp/wireguard-go \
+    && make \
+    && cp wireguard-go /usr/local/bin/ \
+    && cd / \
+    && rm -rf /tmp/wireguard-go \
+    && apt-get purge -y -qq golang-go git \
+    && apt-get autoremove -y -qq \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
 
 # Config directory
 RUN mkdir -p /etc/wireguard /config/keys /config/peers

@@ -28,14 +28,8 @@ services:
     volumes:
       - ~/.config/wireguard-go-prebuilt:/config               # Persistent keys + peer configs
     ports:
-      - "51820:51820/udp"
+      - "51821:51820/udp"
     sysctls:
       - net.ipv4.ip_forward=1
       - net.ipv6.conf.all.forwarding=1
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wg", "show", "wg0"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
