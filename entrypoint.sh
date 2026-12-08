@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # WireGuard-Go Container Entrypoint — with Split Tunneling Support
 
 set -eu
