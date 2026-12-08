@@ -250,6 +250,7 @@ docker compose restart wireguard-go
 | Config not persisting | Verify `./config:/config` volume mount |
 | `wireguard-go` not found | Rebuild: `docker compose up -d --build` |
 | Permission denied on `/dev/net/tun` | Ensure `cap_add: NET_ADMIN` and `devices: /dev/net/tun` |
+| `sysctl: error setting key 'net.ipv4.ip_forward': Read-only file system` | Already fixed — IP forwarding is set via `sysctls:` in `docker-compose.yml` at container startup. If using `docker run`, add `--sysctl net.ipv4.ip_forward=1 --sysctl net.ipv6.conf.all.forwarding=1` |
 
 ## Performance
 
