@@ -76,9 +76,10 @@ EOF
         [[ "$peer_conf" == *_client.conf ]] && continue  # Skip client configs
 
         PEER_NAME=$(basename "$peer_conf" .conf)
-        PEER_PUB=$(grep '^PublicKey' "$peer_conf" | cut -d'=' -f2 | tr -d ' ')
-        PEER_IP=$(grep '^Address' "$peer_conf" | cut -d'=' -f2 | tr -d ' ' | cut -d'/' -f1)
-        PEER_KA=$(grep '^PersistentKeepalive' "$peer_conf" | cut -d'=' -f2 | tr -d ' ' || echo "${KEEPALIVE}")
+        # Use awk to extract value after first "=" (handles base64 keys with "=" padding)
+        PEER_PUB=$(awk -F' = ' '/^PublicKey/ {print $2}' "$peer_conf")
+        PEER_IP=$(awk -F' = ' '/^Address/ {print $2}' "$peer_conf" | cut -d'/' -f1)
+        PEER_KA=$(awk -F' = ' '/^PersistentKeepalive/ {print $2}' "$peer_conf" || echo "${KEEPALIVE}")
 
         # Server side: only allow this peer's IP (single host)
         # This is the key for split tunnel — server only routes VPN subnet to peer
@@ -199,7 +200,7 @@ cmd_remove_client() {
     [[ -z "$name" ]] && { echo "Usage: $0 remove-client <name>"; exit 1; }
     [[ -f "${PEERS_DIR}/${name}.conf" ]] || { echo "Client not found"; exit 1; }
 
-    PEER_PUB=$(grep '^PublicKey' "${PEERS_DIR}/${name}.conf" | cut -d'=' -f2 | tr -d ' ')
+    PEER_PUB=$(awk -F' = ' '/^PublicKey/ {print $2}' "${PEERS_DIR}/${name}.conf")
     wg set "${INTERFACE}" peer "${PEER_PUB}" remove 2>/dev/null || true
 
     rm -f "${KEYS_DIR}/${name}_private.key" "${KEYS_DIR}/${name}_public.key"
@@ -216,8 +217,8 @@ cmd_list_clients() {
     for f in "${PEERS_DIR}"/*_client.conf; do
         [[ -f "$f" ]] || continue
         name=$(basename "$f" _client.conf)
-        ip=$(grep '^Address' "$f" | cut -d'=' -f2 | tr -d ' ' | cut -d'/' -f1)
-        allowed=$(grep '^AllowedIPs' "$f" | cut -d'=' -f2 | tr -d ' ')
+        ip=$(awk -F' = ' '/^Address/ {print $2}' "$f" | cut -d'/' -f1)
+        allowed=$(awk -F' = ' '/^AllowedIPs/ {print $2}' "$f")
         mode="split"
         [[ "$allowed" = "0.0.0.0/0" ]] && mode="full"
         printf "  %-20s %-15s [%s tunnel]\n" "$name" "$ip" "$mode"
@@ -229,7 +230,8 @@ cmd_list_clients() {
         for f in "${PEERS_DIR}"/*.conf; do
             [[ -f "$f" ]] || continue
             [[ "$f" == *_client.conf ]] && continue
-            grep -q "PublicKey = ${pub}" "$f" 2>/dev/null && name=$(basename "$f" .conf) && break
+            peer_pub=$(awk -F' = ' '/^PublicKey/ {print $2}' "$f")
+            [[ "$peer_pub" = "$pub" ]] && name=$(basename "$f" .conf) && break
         done
         printf "  %-20s %s\n" "$name" "$endpoint"
     done
